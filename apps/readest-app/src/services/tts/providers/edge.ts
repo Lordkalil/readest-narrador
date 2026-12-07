@@ -5,6 +5,7 @@
 
 import { EDGE_TTS_PROTOCOL, EdgeSpeechTTS } from '@/libs/edgeTTS';
 import type { TTSVoice } from '../types';
+import { DEFAULT_NARRATOR_VOICE_BY_LANG } from '../TTSUtils';
 import {
   SpeechProvider,
   SpeechSynthesisPermanentError,
@@ -82,6 +83,16 @@ export class EdgeSpeechProvider implements SpeechProvider {
   }
 
   pickDefaultVoice(voices: TTSVoice[]): string | undefined {
+    // A lista recebida já vem filtrada por idioma (ver providers/types.ts),
+    // então procurar Francisca/Antonio aqui só afeta pt-BR.
+    // pt-BR -> FranciscaNeural (narradora padrão deste fork).
+    for (const lang of Object.keys(DEFAULT_NARRATOR_VOICE_BY_LANG)) {
+      const wanted = DEFAULT_NARRATOR_VOICE_BY_LANG[lang]!;
+      const found = voices.find((v) => v.id === wanted);
+      if (found) return found.id;
+    }
+    const antonio = voices.find((v) => v.id === 'pt-BR-AntonioNeural');
+    if (antonio) return antonio.id;
     // Avoid AnaNeural (a child voice) as an accidental English default.
     const first = voices[0];
     if (first?.id === 'en-US-AnaNeural') return 'en-US-AriaNeural';
