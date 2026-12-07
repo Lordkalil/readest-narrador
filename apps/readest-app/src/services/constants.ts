@@ -565,7 +565,9 @@ export const DEFAULT_VIEW_CONFIG: ViewConfig = {
 };
 
 export const DEFAULT_TTS_CONFIG: TTSConfig = {
-  ttsRate: 1.3,
+  // Modo narrador pt-BR: 1.0x em vez de 1.3x. Narração corrida demais
+  // em 1.3x soa apressada; o ritmo de audiobook é 1.0x.
+  ttsRate: 1.0,
   ttsSentenceGap: DEFAULT_SENTENCE_GAP_SEC,
   ttsParagraphGap: DEFAULT_PARAGRAPH_GAP_SEC,
   ttsVoice: '',
