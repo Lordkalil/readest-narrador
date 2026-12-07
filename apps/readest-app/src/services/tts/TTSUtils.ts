@@ -1,11 +1,28 @@
 import { MULTILINGUAL_LANG, TTSVoice } from './types';
 
+// Voz padrão de narrador por idioma (lista já filtrada por idioma).
+// pt-BR: FranciscaNeural (feminina, a mais "narradora" das três).
+// Alternativa masculina: pt-BR-AntonioNeural.
+export const DEFAULT_NARRATOR_VOICE_BY_LANG: Record<string, string> = {
+  'pt-BR': 'pt-BR-FranciscaNeural',
+  'pt-br': 'pt-BR-FranciscaNeural',
+};
+
 export class TTSUtils {
   private static readonly LOCAL_STORAGE_KEY = 'ttsPreferredVoices';
   private static readonly PREFERRED_CLIENT_KEY = 'preferredClient';
   private static readonly FAVORITE_VOICES_KEY = 'ttsFavoriteVoices';
 
   private static normalizeLanguage(language: string): string {
+    if (!language) return 'n/a';
+    // Antes cortava para 2 letras ("pt-BR" -> "pt"), então escolher uma
+    // voz pt-PT sobrescrevia a preferência pt-BR e vice-versa.
+    // Agora guarda o código completo ("pt-BR" vs "pt-PT").
+    return language.toLowerCase();
+  }
+
+  // Chave antiga (2 letras), só para ler preferências já salvas.
+  private static legacyLanguage(language: string): string {
     if (!language) return 'n/a';
     return language.toLowerCase().slice(0, 2);
   }
@@ -41,13 +58,21 @@ export class TTSUtils {
 
   static getPreferredClientForLang(language: string): string | null {
     const preferences = this.getPreferences();
-    return preferences[`${this.PREFERRED_CLIENT_KEY}-${this.normalizeLanguage(language)}`] || null;
+    return (
+      preferences[`${this.PREFERRED_CLIENT_KEY}-${this.normalizeLanguage(language)}`] ||
+      preferences[`${this.PREFERRED_CLIENT_KEY}-${this.legacyLanguage(language)}`] ||
+      null
+    );
   }
 
   static getPreferredVoice(engine: string, language: string): string | null {
     const preferences = this.getPreferences();
     const lang = this.normalizeLanguage(language);
-    return preferences[`${engine}-${lang}`] || null;
+    return (
+      preferences[`${engine}-${lang}`] ||
+      preferences[`${engine}-${this.legacyLanguage(language)}`] ||
+      null
+    );
   }
 
   // A language's default voice, set in Settings: its engine for that language

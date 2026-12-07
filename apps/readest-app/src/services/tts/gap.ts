@@ -10,7 +10,8 @@
 // scaleGapForRate); what arrives there is wall-clock seconds of silence. Note
 // the native path only cuts the trailing silence, so its audible gap also
 // carries the next utterance's ~0.18s of leading silence.
-export const DEFAULT_SENTENCE_GAP_SEC = 0.15;
+// Modo narrador pt-BR: pausa de frase maior, para a narração respirar.
+export const DEFAULT_SENTENCE_GAP_SEC = 0.35;
 
 // Silence inserted between paragraphs when auto-advancing during continuous
 // playback. The synthesized voices get it (scheduled as silence, or slept by
@@ -18,7 +19,8 @@ export const DEFAULT_SENTENCE_GAP_SEC = 0.15;
 // synthesized, so the transition would otherwise read as no pause at all.
 // Recorded narration keeps its narrator's pauses, and a system voice's own
 // start-up time per utterance is already a pause (#8037).
-export const DEFAULT_PARAGRAPH_GAP_SEC = 0.3;
+// Modo narrador pt-BR: pausa de parágrafo maior.
+export const DEFAULT_PARAGRAPH_GAP_SEC = 0.6;
 
 // The one place a TTS pause is scaled for the playback rate.
 //
@@ -26,7 +28,7 @@ export const DEFAULT_PARAGRAPH_GAP_SEC = 0.3;
 // but dividing by the rate shrinks them faster than the speech itself
 // compresses, and sentences run together at 2x (#2033 asked for the opposite:
 // gaps that scale at all). The exponent below keeps a gentler curve —
-// 0.15s at 1.0x, 0.12s at 1.5x, 0.10s at 2.0x.
+// 0.35s at 1.0x, 0.28s at 1.5x, 0.23s at 2.0x.
 //
 // Everything downstream treats the result as wall-clock seconds of silence and
 // must NOT scale it again: doing it here AND at schedule time gave
