@@ -1124,12 +1124,19 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
         }
         const speechSection = view.renderer.getContents().find((x) => x.index === ttsFromIndex);
         const primaryLang =
-          bookData.book.format === 'PDF'
-            ? getPDFSpeechLang(
-                bookData.book.primaryLanguage,
-                speechSection?.doc.body?.textContent || '',
-              )
-            : bookData.book.primaryLanguage;
+          // Antes só PDF passava por detecção por conteúdo; EPUB/TXT
+          // sem idioma declarado caíam em "en" e na voz inglesa.
+          // Agora todos os formatos detectam pelo texto da seção
+          // quando o livro não declara idioma (ou declara "en" genérico).
+          // getPDFSpeechLang já faz isso: devolve o idioma declarado
+          // quando válido, senão detectLanguage() no texto.
+          (() => {
+            const detected = getPDFSpeechLang(
+              bookData.book.primaryLanguage,
+              speechSection?.doc.body?.textContent || '',
+            );
+            return detected === 'pt' ? 'pt-BR' : detected;
+          })();
         ttsController.sentenceTint = !viewSettings.isEink;
         ttsController.updateHighlightOptions(
           getTTSHighlightOptions(
@@ -1154,7 +1161,10 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
                 ? ttsController.startFromRange(ttsFromRange)
                 : view.tts?.start();
         if (ssml) {
-          const lang = parseSSMLLang(ssml, primaryLang) || 'en';
+          // Fallback deste fork: leitor quase sempre em português.
+          // Se nada declarou idioma, assume pt-BR em vez de en,
+          // para não cair na voz inglesa por padrão.
+          const lang = parseSSMLLang(ssml, primaryLang) || 'pt-BR';
           setIsPlaying(true);
           emitPlaybackState('playing');
           setTtsLang(lang);
