@@ -1,16 +1,57 @@
 import { TTSMark } from '@/services/tts/types';
-import { code6392to6391, inferLangFromScript, isSameLang, isValidLang } from './lang';
+import {
+  code6392to6391,
+  detectLanguage,
+  inferLangFromScript,
+  isSameLang,
+  isValidLang,
+} from './lang';
 
 const cleanTextContent = (text: string) =>
   text.replace(/\r\n/g, '  ').replace(/\r/g, ' ').replace(/\n/g, ' ').trimStart();
 
-export const genSSML = (lang: string, text: string, voice: string, rate: number) => {
+// Modo narrador pt-BR: insere pausas SSML depois de vírgula, ponto,
+// interrogação/exclamação e fim de parágrafo, sem tocar nas tags
+// (<mark>, <lang>, <break> já existentes). Texto fora de tags é
+// processado; tags passam intactas.
+const applyNarratorBreaks = (text: string): string => {
+  const processChunk = (chunk: string): string =>
+    chunk
+      .replace(/,(\s|$)/g, ',<break time="200ms"/>$1')
+      .replace(/([.!?])(["'”’»›)\]}]*)(\s|$)/g, '$1$2<break time="450ms"/>$3')
+      .replace(/;(\s|$)/g, ';<break time="250ms"/>$1')
+      .replace(/:(\s|$)/g, ':<break time="250ms"/>$1');
+  return text.replace(/(<[^>]+>)|([^<>]+)/g, (_m, tag, chunk) =>
+    tag ? tag : processChunk(chunk),
+  );
+};
+
+// Números como cardinal ("1.250" lido como mil duzentos e cinquenta,
+// não "um ponto dois cinco zero"). Só fora de tags.
+const applyNumberPronunciation = (text: string): string =>
+  text.replace(/(<[^>]+>)|(\b\d[\d.,]*\b)/g, (_m, tag, num) =>
+    tag ? tag : `<say-as interpret-as="cardinal">${num}</say-as>`,
+  );
+
+export const genSSML = (
+  lang: string,
+  text: string,
+  voice: string,
+  rate: number,
+  // Tom em % (ex.: 0 = neutro, -2 = mais grave). Antes o pitch
+  // configurado na UI não chegava ao SSML do Edge; agora é emitido
+  // quando diferente de zero. VERIFICAR com Francisca/Antonio antes
+  // de prometer: nem toda voz Neural aceita todos os valores.
+  pitch: number = 0,
+) => {
   const cleanedText = text.replace(/^<break\b[^>]*>/i, '');
+  const narratedText = applyNumberPronunciation(applyNarratorBreaks(cleanedText));
+  const pitchAttr = pitch !== 0 ? ` pitch="${pitch > 0 ? '+' : ''}${pitch}%"` : '';
   return `
     <speak version="1.0" xml:lang="${lang}">
       <voice name="${voice}">
-        <prosody rate="${rate}" >
-            ${cleanedText}
+        <prosody rate="${rate}"${pitchAttr} >
+            ${narratedText}
         </prosody>
       </voice>
     </speak>
@@ -96,7 +137,22 @@ export const parseSSMLLang = (ssml: string, primaryLang?: string): string => {
   const text = removeLanguageBlocks(ssml, () => false)
     .split(/<[^>]*>/)
     .join('');
-  return inferLangFromScript(unescapeXMLText(text), lang);
+  const scriptLang = inferLangFromScript(unescapeXMLText(text), lang);
+  // Este fork é para um leitor que quase sempre lê em português:
+  // quando NADA declarou idioma (lang caiu em "en" genérico), tenta
+  // detectar pelo conteúdo; português detectado vira pt-BR, não en.
+  // Só aplica com texto suficiente (>= 100 caracteres) para o franc
+  // não adivinhar errado em títulos curtos.
+  if (scriptLang === 'en' && unescapeXMLText(text).trim().length >= 100) {
+    try {
+      const detected = detectLanguage(unescapeXMLText(text));
+      if (detected === 'pt') return 'pt-BR';
+      if (detected && detected !== 'en' && detected !== 'und') return detected;
+    } catch {
+      // Detecção falhou: mantém o idioma anterior.
+    }
+  }
+  return scriptLang;
 };
 
 const isValidMark = (mark: string) => {
