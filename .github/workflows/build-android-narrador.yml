@@ -1,0 +1,88 @@
+name: Build Android Narrador pt-BR (APK debug)
+
+# Compila o Readest modificado (modo narrador pt-BR) para Android e publica
+# o APK debug (arm64) como artefato. APK debug é assinado com a chave debug
+# do Gradle — instalável no celular, sem precisar de keystore de release.
+# Baseado no fluxo oficial de debug APK de .github/workflows/android-e2e.yml.
+# Para executar: Actions > Build Android Narrador pt-BR > Run workflow.
+
+"on":
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-android-debug:
+    runs-on: ubuntu-latest
+    timeout-minutes: 110
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: setup node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: setup Java (Android)
+        uses: actions/setup-java@v4
+        with:
+          distribution: zulu
+          java-version: '17'
+
+      - name: setup Android SDK
+        uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools'
+
+      - name: install NDK
+        run: sdkmanager "ndk;28.2.13676358"
+
+      - name: install dependencies
+        run: pnpm install --frozen-lockfile --prefer-offline
+
+      - name: copy pdfjs-dist and simplecc-dist to public directory
+        run: pnpm --filter @readest/readest-app setup-vendors
+
+      - name: install Rust stable
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/readest-app/src-tauri
+
+      - name: create .env.local file for Next.js
+        run: |
+          echo "NEXT_PUBLIC_APP_PLATFORM=tauri" >> .env.local
+          cp .env.local apps/readest-app/.env.local
+
+      - name: build debug APK (arm64)
+        env:
+          NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/28.2.13676358
+        run: |
+          cd apps/readest-app
+          rm -rf src-tauri/gen/android
+          pnpm tauri android init
+          pnpm tauri icon ../../data/icons/readest-book.png
+          git checkout .
+          pnpm tauri android build --debug -t aarch64
+          APK=$(find src-tauri/gen/android/app/build/outputs/apk -name '*-debug.apk' | head -n 1)
+          echo "APK=$APK"
+          test -n "$APK"
+          cp "$APK" ../../Readest-Narrador-ptBR-arm64-debug.apk
+          ls -lh ../../Readest-Narrador-ptBR-arm64-debug.apk
+
+      - name: upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Readest-Narrador-ptBR-Android-arm64-debug
+          path: Readest-Narrador-ptBR-arm64-debug.apk
+          if-no-files-found: error
